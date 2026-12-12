@@ -1,223 +1,36 @@
 # Linux Active Directory Lab
 
-## Overview
+I built a Samba Active Directory domain on Ubuntu Server and joined an Ubuntu Desktop client. The project shows how I worked through the dependencies behind a domain join: network routing, DNS service discovery, Kerberos authentication, and client enrollment.
 
-This project demonstrates the deployment and management of a Linux-based Active Directory environment using Ubuntu Server, Samba Active Directory Domain Services (AD DS), DNS, Kerberos, and an Ubuntu Desktop client.
+**Result:** The client resolved the domain controller and enrolled as a Kerberos member of `LAB.LOCAL` using realmd and SSSD. [See the domain-join output](Screenshots/9-client-on-domain.png).
 
-The objective of this lab was to gain hands-on experience with identity management, authentication, DNS, domain services, and Linux system administration while simulating a real-world enterprise environment.
+## What I built
 
----
+| Component | Role |
+| --- | --- |
+| Ubuntu Server (`ubuntu01`) | Samba domain controller with internal DNS, Kerberos, and LDAP |
+| Ubuntu Desktop | Domain client joined through realmd and configured with SSSD |
+| UTM shared network | Virtual network for the two VMs; the controller uses a static IP |
+| ISC DHCP | Separate exercise: configured a scope and started the service; client lease delivery from ISC DHCP was not verified |
 
-## Project Objectives
+[Setup guide](Documentation/Setup-guide.md) · [Network diagram](Documentation/Network-Diagram.md) · [Troubleshooting log](Documentation/Troubleshooting.md)
 
-* Deploy a Linux-based Active Directory Domain Controller
-* Configure Samba AD DS
-* Configure DNS services
-* Configure Kerberos authentication
-* Join a Linux client to the domain
-* Validate domain authentication and directory services
-* Troubleshoot common Active Directory and DNS issues
-* Document deployment and troubleshooting procedures
+## What went well
 
----
+- Provisioned the domain on Linux and created a test directory user. [Domain and user verification](Screenshots/8-domain%20user.png)
+- Checked the client’s DNS answer before attempting the join. [Client lookup output](Screenshots/10-client-dns-test.png)
+- Used `realm list` after enrollment to confirm the client was a Kerberos member and that SSSD was configured. [Membership verification](Screenshots/11-domain-joined.png)
 
-## Lab Environment
+## What broke and how I fixed it
 
-### Domain Controller
+| What went wrong | How I diagnosed and fixed it |
+| --- | --- |
+| Netplan rejected my YAML, and my initial gateway setting did not match the UTM network. | Corrected the YAML indentation and checked `ip route` before switching to the gateway on the virtual network. |
+| Samba could not start DNS because I had left BIND running on port 53. | Checked the port owner with `ss`, stopped and disabled BIND, and restarted Samba with its internal DNS backend. When IPv4 queries still failed, I explicitly bound Samba to the lab interface and confirmed it was listening on the controller's IPv4 address. |
+| The client could not discover the domain, and my first Kerberos request used a lowercase realm. | Set the client's lab interface to use the domain controller for DNS, verified the upstream resolver with `resolvectl status`, and retried Kerberos with `LAB.LOCAL`. I then joined the domain and confirmed membership with `realm list`. |
 
-| Component         | Value                  |
-| ----------------- | ---------------------- |
-| Operating System  | Ubuntu Server          |
-| Hostname          | ubuntu01               |
-| IP Address        | 192.168.64.4           |
-| Domain            | lab.local              |
-| Realm             | LAB.LOCAL              |
-| Directory Service | Samba Active Directory |
+## What I would improve
 
-### Client
+I'd check routing, then listener ownership and DNS records, then Kerberos, before attempting a domain join. For a follow-up, I'd make the client's DNS settings persistent, verify which DHCP server actually supplies the client lease, and test an interactive sign-in with a standard domain user. The evidence here shows domain enrollment and a Kerberos ticket request, not a recorded desktop sign-in.
 
-| Component         | Value               |
-| ----------------- | ------------------- |
-| Operating System  | Ubuntu Desktop      |
-| Hostname          | client01            |
-| Authentication    | Kerberos            |
-| Domain Membership | Joined to LAB.LOCAL |
-
----
-
-## Technologies Used
-
-* Ubuntu Server
-* Ubuntu Desktop
-* Samba Active Directory Domain Services
-* Kerberos
-* DNS
-* SSSD
-* Realmd
-* LDAP
-* Netplan
-* Linux Networking
-
----
-
-## Skills Demonstrated
-
-### Active Directory Administration
-
-* Domain provisioning
-* User management
-* Domain authentication
-* Directory services
-
-### Linux Administration
-
-* Service management
-* Network configuration
-* DNS troubleshooting
-* System configuration
-
-### Networking
-
-* DNS configuration
-* DHCP concepts
-* Routing
-* Name resolution
-
-### Security
-
-* Kerberos authentication
-* Access control
-* Identity management
-
----
-
-## Project Architecture
-
-```text
-                 Internet
-                     |
-                     |
-              UTM Shared Network
-                 192.168.64.1
-                     |
-        --------------------------------
-        |                              |
-        |                              |
- Ubuntu Domain Controller      Ubuntu Client
-      ubuntu01                   client01
-    192.168.64.4                DHCP
-         |                         |
-         |                         |
-         +------ LAB.LOCAL --------+
-```
-
----
-
-## Major Challenges Encountered
-
-During the deployment process, several real-world issues were encountered and resolved:
-
-* Netplan YAML formatting errors
-* DNS zone configuration errors
-* Samba provisioning failures
-* Port 53 conflicts caused by BIND
-* Samba DNS binding issues
-* Kerberos authentication failures
-* Domain discovery failures
-* Client DNS misconfiguration
-
-Detailed troubleshooting steps can be found in:
-
-```text
-Documentation/Troubleshooting.md
-```
-
----
-
-## Validation
-
-The following tests were successfully completed:
-
-### Active Directory Domain Controller
-
-```bash
-sudo samba-tool domain level show
-```
-
-### DNS Resolution
-
-```bash
-host -t SRV _ldap._tcp.lab.local 192.168.64.4
-```
-
-### Kerberos Authentication
-
-```bash
-kinit Administrator@LAB.LOCAL
-```
-
-### Domain Membership
-
-```bash
-realm list
-```
-
-Result:
-
-```text
-realm-name: LAB.LOCAL
-configured: kerberos-member
-server-software: active-directory
-client-software: sssd
-```
-
----
-
-## Repository Structure
-
-```text
-Linux-Active-Directory-Lab/
-│
-├── README.md
-│
-├── Documentation/
-│   ├── Setup-Guide.md
-│   ├── Troubleshooting.md
-│   ├── Network-Diagram.md
-│   └── Lessons-Learned.md
-│
-├── Screenshots/
-│   ├── 01-Domain-Provisioned.png
-│   ├── 02-Samba-Running.png
-│   ├── 03-DNS-Working.png
-│   ├── 04-Kerberos-Ticket.png
-│   ├── 05-Client-Joined-Domain.png
-│   └── 06-Domain-Authentication.png
-│
-└── Configs/
-    ├── README.md
-    ├── smb.conf
-    ├── dhcpd.conf
-    └── 00-installer-config.yaml
-```
-
----
-
-## Key Takeaways
-
-This project provided practical experience with enterprise identity services and reinforced the importance of DNS, Kerberos, and proper network configuration within Active Directory environments.
-
-The successful deployment of a Samba Active Directory Domain Controller and domain-joined Linux client demonstrates foundational system administration, troubleshooting, and infrastructure management skills applicable to Help Desk, System Administration, and IT Support roles.
-
----
-
-## Future Improvements
-
-* Deploy a Windows 11 domain-joined client
-* Configure DHCP integration
-* Create Organizational Units (OUs)
-* Create Security Groups
-* Configure shared network drives
-* Deploy a secondary Domain Controller
-* Implement replication testing
-* Explore Group Policy alternatives for Linux systems
+[Lessons learned](Documentation/Lessons-Learned.md) · [Configuration examples](Configs/README.md) · [All screenshots](Screenshots/)

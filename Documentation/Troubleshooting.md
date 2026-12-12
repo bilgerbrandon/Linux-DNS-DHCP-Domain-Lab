@@ -6,9 +6,9 @@ This document outlines the issues encountered while building a Linux-based Activ
 
 ---
 
-# Issue 1: Netplan Configuration Errors
+## Issue 1: Netplan Configuration Errors
 
-## Symptoms
+### Symptoms
 
 Running:
 
@@ -22,11 +22,11 @@ produced errors similar to:
 Error in network definition: expected either scalar or mapping
 ```
 
-## Cause
+### Cause
 
 Improper YAML formatting and indentation.
 
-## Resolution
+### Resolution
 
 Corrected the Netplan configuration:
 
@@ -53,9 +53,9 @@ sudo netplan apply
 
 ---
 
-# Issue 2: Unable to Reach Gateway
+## Issue 2: Unable to Reach Gateway
 
-## Symptoms
+### Symptoms
 
 The server could ping itself but not:
 
@@ -63,11 +63,11 @@ The server could ping itself but not:
 ping 192.168.1.1
 ```
 
-## Cause
+### Cause
 
 Incorrect gateway configuration combined with UTM Shared Networking.
 
-## Resolution
+### Resolution
 
 Verified routing table:
 
@@ -79,9 +79,9 @@ Configured the proper gateway supplied by the UTM virtual network.
 
 ---
 
-# Issue 3: BIND Zone File Errors
+## Issue 3: BIND Zone File Errors
 
-## Symptoms
+### Symptoms
 
 BIND reported:
 
@@ -90,11 +90,11 @@ syntax error
 zone not loaded due to errors
 ```
 
-## Cause
+### Cause
 
 Incorrect DNS zone file formatting.
 
-## Resolution
+### Resolution
 
 Validated zone file:
 
@@ -113,9 +113,9 @@ was returned.
 
 ---
 
-# Issue 4: Samba Domain Provision Failure
+## Issue 4: Samba Domain Provision Failure
 
-## Symptoms
+### Symptoms
 
 Domain provisioning failed with errors referencing:
 
@@ -129,11 +129,11 @@ or
 AD schema file not found
 ```
 
-## Cause
+### Cause
 
 Required Samba AD provisioning packages were not installed.
 
-## Resolution
+### Resolution
 
 Installed missing packages:
 
@@ -155,9 +155,9 @@ sudo samba-tool domain provision --use-rfc2307 --interactive
 
 ---
 
-# Issue 5: Samba AD Service Failed to Start
+## Issue 5: Samba AD Service Failed to Start
 
-## Symptoms
+### Symptoms
 
 ```bash
 sudo systemctl status samba-ad-dc
@@ -169,11 +169,11 @@ showed:
 Failed to bind to 0.0.0.0:53
 ```
 
-## Cause
+### Cause
 
 BIND9 was already using port 53.
 
-## Resolution
+### Resolution
 
 Stopped and disabled BIND:
 
@@ -197,9 +197,9 @@ sudo systemctl restart samba-ad-dc
 
 ---
 
-# Issue 6: Samba DNS Listening Only on IPv6
+## Issue 6: Samba DNS Listening Only on IPv6
 
-## Symptoms
+### Symptoms
 
 DNS queries to:
 
@@ -215,11 +215,11 @@ Port 53 was only listening on:
 [::]:53
 ```
 
-## Cause
+### Cause
 
 Samba was not explicitly bound to the network interface.
 
-## Resolution
+### Resolution
 
 Modified:
 
@@ -255,9 +255,9 @@ showed:
 
 ---
 
-# Issue 7: Kerberos and Domain Join Failures
+## Issue 7: Kerberos and Domain Join Failures
 
-## Symptoms
+### Symptoms
 
 ```bash
 realm discover
@@ -277,19 +277,13 @@ or
 Resource temporarily unavailable
 ```
 
-## Cause
+### Cause
 
-Client system DNS was still pointing to:
+The client was not using the domain controller as its upstream DNS resolver for the lab. Seeing `127.0.0.53` in `/etc/resolv.conf` is normal with systemd-resolved: it is the local stub, not the upstream server. Check `resolvectl status` to see which DNS servers the lab interface uses.
 
-```text
-127.0.0.53
-```
+### Resolution
 
-instead of the Domain Controller.
-
-## Resolution
-
-Configured client DNS:
+Configured runtime DNS on the lab interface. These settings do not replace persistent network configuration:
 
 ```bash
 sudo resolvectl dns enp0s1 192.168.64.4
@@ -311,9 +305,9 @@ DNS Domain: lab.local
 
 ---
 
-# Issue 8: Kerberos Realm Mismatch
+## Issue 8: Kerberos Realm Mismatch
 
-## Symptoms
+### Symptoms
 
 ```bash
 kinit Administrator@lab.local
@@ -325,11 +319,11 @@ returned:
 KDC reply did not match expectations
 ```
 
-## Cause
+### Cause
 
 Kerberos realm names are case-sensitive.
 
-## Resolution
+### Resolution
 
 Used:
 
@@ -345,9 +339,9 @@ Authenticated to Kerberos v5
 
 ---
 
-# Issue 9: Successful Domain Join
+## Issue 9: Successful Domain Join
 
-## Verification
+### Verification
 
 Joined the Ubuntu client to the Active Directory domain:
 
@@ -372,11 +366,11 @@ client-software: sssd
 
 ---
 
-# Lessons Learned
+## Lessons Learned
 
 * DNS is the foundation of Active Directory.
 * Kerberos relies heavily on proper DNS records.
-* Samba AD DS can fully replace a Windows Domain Controller in a lab environment.
+* Samba provided the directory services needed for this Linux-client lab; feature parity with Windows Server was outside the scope.
 * Port conflicts are one of the most common causes of service failures.
 * Linux networking requires careful attention to YAML formatting and indentation.
 * Troubleshooting becomes easier when validating one layer at a time (network, DNS, Kerberos, authentication).
